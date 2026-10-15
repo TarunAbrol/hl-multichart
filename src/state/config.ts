@@ -12,6 +12,8 @@ export interface Board {
   rangeId: RangeId
   /** coins whose line is hidden (legend toggle) */
   hidden: string[]
+  /** the list that was on the board before a preset (Top Vol / Top OI) replaced it; lets you undo */
+  prevCoins?: string[]
 }
 
 export interface Settings {
@@ -37,6 +39,8 @@ interface ConfigActions {
   addCoin: (boardId: string, coin: string) => void
   removeCoin: (boardId: string, coin: string) => void
   setCoins: (boardId: string, coins: string[]) => void
+  /** swap the current list with the one saved before the last preset (undo / redo) */
+  restoreCoins: (boardId: string) => void
   setMode: (boardId: string, mode: ChartMode) => void
   setRange: (boardId: string, rangeId: RangeId) => void
   toggleHidden: (boardId: string, coin: string) => void
@@ -102,6 +106,7 @@ function validateConfig(raw: unknown): PersistedConfig | null {
       mode: b.mode === 'raw' || b.mode === 'indexed' ? b.mode : 'pct',
       rangeId: (b.rangeId as RangeId) ?? '24H',
       hidden: Array.isArray(b.hidden) ? b.hidden.filter((c): c is string => typeof c === 'string') : [],
+      ...(Array.isArray(b.prevCoins) ? { prevCoins: b.prevCoins.filter((c): c is string => typeof c === 'string') } : {}),
     })
   }
   if (boards.length === 0) return null
@@ -205,8 +210,25 @@ export const useConfig = create<ConfigState>((set, get) => ({
         if (!coinColors[c]) coinColors[c] = pickColorForBoard(c, used)
         used.push(coinColors[c])
       }
-      return { coinColors, boards: s.boards.map((b) => (b.id === boardId ? { ...b, coins, hidden: [] } : b)) }
+      return {
+        coinColors,
+        boards: s.boards.map((b) => {
+          if (b.id !== boardId) return b
+          const same = b.coins.length === coins.length && b.coins.every((c, i) => c === coins[i])
+          // remember what was there so the replacement can be undone (keep the older snapshot if nothing changed)
+          const prevCoins = same ? b.prevCoins : b.coins
+          return { ...b, coins, hidden: [], ...(prevCoins && prevCoins.length ? { prevCoins } : {}) }
+        }),
+      }
     }),
+  restoreCoins: (boardId) =>
+    set((s) => ({
+      boards: s.boards.map((b) => {
+        if (b.id !== boardId || !b.prevCoins) return b
+        const { prevCoins, ...rest } = b
+        return { ...rest, coins: prevCoins, hidden: [], ...(b.coins.length ? { prevCoins: b.coins } : {}) }
+      }),
+    })),
   setMode: (boardId, mode) => set((s) => ({ boards: s.boards.map((b) => (b.id === boardId ? { ...b, mode } : b)) })),
   setRange: (boardId, rangeId) => set((s) => ({ boards: s.boards.map((b) => (b.id === boardId ? { ...b, rangeId } : b)) })),
   toggleHidden: (boardId, coin) =>

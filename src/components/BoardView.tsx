@@ -24,7 +24,7 @@ export function BoardView({ boardId, compact, isPopout }: Props) {
   const board = useBoard(boardId)
   const colors = useConfig((s) => s.coinColors)
   const maxCoins = useConfig((s) => s.settings.maxCoinsPerBoard)
-  const { addCoin, removeCoin, setCoins, setMode, setRange, toggleHidden, renameBoard } = useConfig.getState()
+  const { addCoin, removeCoin, setCoins, restoreCoins, setMode, setRange, toggleHidden, renameBoard } = useConfig.getState()
   const [highlight, setHighlight] = useState<string | null>(null)
   const [resetKey, setResetKey] = useState(0)
   const [editingName, setEditingName] = useState(false)
@@ -84,6 +84,15 @@ export function BoardView({ boardId, compact, isPopout }: Props) {
         </div>
 
         <CoinPicker exclude={coins} onAdd={(c) => addCoin(board.id, c)} onPreset={compact ? undefined : (cs) => setCoins(board.id, cs)} presetSize={maxCoins} />
+        {board.prevCoins && board.prevCoins.length > 0 && (
+          <button
+            className="btn border-amber-700/70 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50"
+            onClick={() => restoreCoins(board.id)}
+            title={`Undo the preset: put back ${board.prevCoins.join(', ')}. Click again to redo.`}
+          >
+            {'↩'} Restore list ({board.prevCoins.length})
+          </button>
+        )}
 
         <div className="ml-auto flex items-center gap-1">
           <button className="btn" onClick={() => setResetKey((k) => k + 1)} title="Reset zoom to the selected range">
