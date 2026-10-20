@@ -49,7 +49,9 @@ Shortcuts are ignored while typing in an input.
 
 - Candles are fetched only for coins on mounted boards (the active tab, a popped-out board, or visible grid panels).
 - `candleSnapshot` calls go through a 3-at-a-time semaphore and an in-memory cache keyed by coin + range. Switching back to a board never refetches; the cached series is extended from the live feed. A stale entry (e.g. after the laptop slept) only backfills the gap.
-- `perpDexs` + `metaAndAssetCtxs` (main + each builder dex) are refreshed every 90s for volume / OI / prevDayPx.
+- A client-side weight budget (1000/min, burst 600) paces every REST call under Hyperliquid's 1200 weight/min/IP limit; a cold 60-coin grid queues instead of failing. A 429 triggers a 15s cool-down (shown in the status bar) and automatic retries. The budget lives in `localStorage`, so every window of the site (main, pop-outs, grid) shares one bucket.
+- The universe is fetched by one window and shared with the others over a `BroadcastChannel`; hidden tabs skip refreshes until shown again.
+- `perpDexs` + `metaAndAssetCtxs` are refreshed every 3 minutes for volume / OI / prevDayPx; after the first load only dexes with live markets are re-queried, and the dex list is re-discovered every 30 minutes.
 - Live mids: one `allMids` WebSocket subscription for the main dex plus one per builder dex (their keys are `dex:SYMBOL`, so they merge safely).
 - One WebSocket for the whole app with ping keep-alive, stale-connection watchdog, exponential-backoff reconnect and automatic resubscribe.
 

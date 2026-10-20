@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fmtTime } from '../lib/format'
 import { useLive } from '../state/live'
+import { rateLimiter } from '../data/api'
 
 export function StatusBar() {
   const wsStatus = useLive((s) => s.wsStatus)
@@ -9,10 +10,16 @@ export function StatusBar() {
   const universe = useLive((s) => s.universe)
   const universeError = useLive((s) => s.universeError)
   const [now, setNow] = useState(0)
+  const [pausedUntil, setPausedUntil] = useState(0)
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
+    const off = rateLimiter.onPause(setPausedUntil)
+    return () => {
+      clearInterval(t)
+      off()
+    }
   }, [])
+  const pauseLeft = pausedUntil && now ? Math.max(0, Math.ceil((pausedUntil - now) / 1000)) : 0
   const age = lastUpdateAt && now ? Math.round((now - lastUpdateAt) / 1000) : null
   const dot = wsStatus === 'open' ? 'bg-emerald-400' : wsStatus === 'connecting' ? 'bg-amber-400 animate-pulse' : 'bg-rose-500'
 
@@ -28,6 +35,11 @@ export function StatusBar() {
         {age != null && age > 5 && <span className="text-amber-400"> ({age}s ago)</span>}
       </span>
       <span>{universe.length ? `${universe.filter((c) => !c.isDelisted).length} perps` : universeError ? <span className="text-rose-400">universe: {universeError}</span> : 'loading universe…'}</span>
+      {pauseLeft > 0 && (
+        <span className="rounded bg-amber-950/60 px-1.5 text-amber-300" title="Hyperliquid allows 1200 request-weight per minute per IP. Requests are queued and will resume automatically.">
+          API rate-limited, resuming in {pauseLeft}s
+        </span>
+      )}
       <span className="ml-auto text-zinc-600">Hyperliquid public API · no key</span>
     </div>
   )
